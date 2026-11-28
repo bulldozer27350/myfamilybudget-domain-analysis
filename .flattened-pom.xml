@@ -125,7 +125,7 @@
         </executions>
         <configuration>
           <flattenMode>resolveCiFriendliesOnly</flattenMode>
-          <updatePomFile>false</updatePomFile>
+          <updatePomFile>true</updatePomFile>
         </configuration>
       </plugin>
     </plugins>
