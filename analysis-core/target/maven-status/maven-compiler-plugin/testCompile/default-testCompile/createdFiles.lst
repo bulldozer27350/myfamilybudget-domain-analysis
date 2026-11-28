@@ -1,0 +1,8 @@
+com\moe\myfamilybudget\domain\analysis\core\DefaultAnalyseCalculationServiceComponentTest$PeriodicProvisions.class
+com\moe\myfamilybudget\domain\analysis\core\AnalyseInputTest.class
+com\moe\myfamilybudget\domain\analysis\core\DefaultAnalyseCalculationServiceComponentTest$DriftRowsTests.class
+com\moe\myfamilybudget\domain\analysis\core\DefaultAnalyseCalculationServiceComponentTest$CategoryAndKpiTests.class
+com\moe\myfamilybudget\domain\analysis\core\DefaultAnalyseCalculationServiceComponentTest.class
+com\moe\myfamilybudget\domain\analysis\core\DefaultAnalyseCalculationServiceComponentTest$ValidationTests.class
+com\moe\myfamilybudget\domain\analysis\core\DefaultAnalyseCalculationServiceComponentTest$MonthlyCompareTests.class
+com\moe\myfamilybudget\domain\analysis\core\DefaultAnalyseCalculationServiceComponentTest$LandingDataTests.class

@@ -24,6 +24,7 @@ import java.util.List;
  * @param pendingOperations  opérations en cours (non encore importées en transaction bancaire)
  * @param monthlyBudgetLines lignes budgétaires actives, une entrée par mois de la fenêtre d'analyse
  * @param lineKinds          nature de chaque ligne budgétaire connue (charge, revenu, placement)
+ * @param provisions         états de provisionnement enregistrés pour les lignes périodiques
  */
 public record AnalyseInput(
         AnalysisPeriod period,
@@ -32,7 +33,8 @@ public record AnalyseInput(
         List<AnalysisMatching> matchings,
         List<AnalysisPendingOperation> pendingOperations,
         List<MonthlyBudgetLines> monthlyBudgetLines,
-        List<BudgetLineKind> lineKinds) {
+        List<BudgetLineKind> lineKinds,
+        List<AnalysisProvision> provisions) {
 
     public AnalyseInput {
         if (period == null) period = new AnalysisPeriod(null, 12);
@@ -42,5 +44,17 @@ public record AnalyseInput(
         if (pendingOperations == null) pendingOperations = Collections.emptyList();
         if (monthlyBudgetLines == null) monthlyBudgetLines = Collections.emptyList();
         if (lineKinds == null) lineKinds = Collections.emptyList();
+        if (provisions == null) provisions = Collections.emptyList();
+    }
+
+    public AnalyseInput(
+            AnalysisPeriod period,
+            List<AnalysisTransaction> transactions,
+            List<AnalysisCategory> categories,
+            List<AnalysisMatching> matchings,
+            List<AnalysisPendingOperation> pendingOperations,
+            List<MonthlyBudgetLines> monthlyBudgetLines,
+            List<BudgetLineKind> lineKinds) {
+        this(period, transactions, categories, matchings, pendingOperations, monthlyBudgetLines, lineKinds, Collections.emptyList());
     }
 }

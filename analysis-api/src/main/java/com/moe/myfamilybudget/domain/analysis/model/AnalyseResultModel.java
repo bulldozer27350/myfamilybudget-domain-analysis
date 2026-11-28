@@ -15,7 +15,8 @@ public record AnalyseResultModel(
     List<AnalyseMonthlyCompareModel> monthlyCompareData,
     List<AnalyseCategorySummaryModel> categorySummaries,
     String currentMonthISO,
-    String currentMonthLabel
+    String currentMonthLabel,
+    List<PeriodicProvisionReportModel> periodicProvisions
 ) {
     public AnalyseResultModel {
         kpis = kpis != null ? kpis : new AnalyseKpiModel(
@@ -27,5 +28,18 @@ public record AnalyseResultModel(
         categorySummaries = categorySummaries != null ? categorySummaries : List.of();
         currentMonthISO = currentMonthISO != null ? currentMonthISO : "";
         currentMonthLabel = currentMonthLabel != null ? currentMonthLabel : "";
+        periodicProvisions = periodicProvisions != null ? List.copyOf(periodicProvisions) : List.of();
+    }
+
+    public AnalyseResultModel(
+        AnalyseKpiModel kpis,
+        List<AnalyseLandingRowModel> landingData,
+        List<AnalyseDriftRowModel> driftRows,
+        List<AnalyseMonthlyCompareModel> monthlyCompareData,
+        List<AnalyseCategorySummaryModel> categorySummaries,
+        String currentMonthISO,
+        String currentMonthLabel
+    ) {
+        this(kpis, landingData, driftRows, monthlyCompareData, categorySummaries, currentMonthISO, currentMonthLabel, List.of());
     }
 }

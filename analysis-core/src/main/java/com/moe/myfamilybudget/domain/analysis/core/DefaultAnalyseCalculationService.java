@@ -21,6 +21,7 @@ import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisCategory;
 import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisMatching;
 import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisPendingOperation;
 import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisPeriod;
+import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisProvision;
 import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisRealAverage;
 import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisTransaction;
 import com.moe.myfamilybudget.domain.analysis.calculation.BudgetLineKind;
@@ -31,6 +32,8 @@ import com.moe.myfamilybudget.domain.analysis.model.AnalyseDriftRowModel;
 import com.moe.myfamilybudget.domain.analysis.model.AnalyseLandingRowModel;
 import com.moe.myfamilybudget.domain.analysis.model.AnalyseMonthlyCompareModel;
 import com.moe.myfamilybudget.domain.analysis.model.AnalyseCategorySummaryModel;
+import com.moe.myfamilybudget.domain.analysis.model.MonthlyProvisionStatusModel;
+import com.moe.myfamilybudget.domain.analysis.model.PeriodicProvisionReportModel;
 
 /**
  * Calculateur metier pour l'analyse Reel vs Previsionnel et derives (RF-601).
@@ -421,6 +424,10 @@ public final class DefaultAnalyseCalculationService implements AnalyseCalculatio
             ));
         }
 
+        // 5. Periodic Provisions (PROV-07, PROV-08)
+        List<PeriodicProvisionReportModel> periodicProvisions = computePeriodicProvisions(
+                input, nMonths, currentYM, lineKindMap, linesByMonth);
+
         return new AnalyseResultModel(
                 kpis,
                 landingData,
@@ -428,8 +435,105 @@ public final class DefaultAnalyseCalculationService implements AnalyseCalculatio
                 monthlyCompareData,
                 categorySummaries,
                 currentMonthISO,
-                currentMonthLabel
+                currentMonthLabel,
+                periodicProvisions
         );
+    }
+
+    /**
+     * Calcule le rapport de suivi de provision pour chaque ligne périodique active (PROV-07, PROV-08).
+     *
+     * <p>Pour chaque ligne périodique (isPeriodic()), on parcourt la fenêtre d'analyse mois par mois
+     * et on calcule l'état de la provision : mois d'échéance (dépense attendue) ou hors échéance
+     * (provision mensuelle mise de côté). Le solde cumulé est calculé mois par mois.</p>
+     */
+    private List<PeriodicProvisionReportModel> computePeriodicProvisions(
+            AnalyseInput input,
+            int nMonths,
+            YearMonth currentYM,
+            Map<String, String> lineKindMap,
+            Map<String, List<AnalysisBudgetLine>> linesByMonth) {
+
+        // Index des provisions par "monthISO|budgetLineId"
+        Map<String, Boolean> provisionIndex = new HashMap<>();
+        List<AnalysisProvision> provisions = input.provisions() != null ? input.provisions() : Collections.emptyList();
+        for (AnalysisProvision p : provisions) {
+            if (p != null && p.monthISO() != null && p.budgetLineId() != null) {
+                provisionIndex.put(p.monthISO() + "|" + p.budgetLineId(), p.provisioned());
+            }
+        }
+
+        // Trouver toutes les lignes périodiques sur la fenêtre (on part du mois courant)
+        // On indexe par lineId pour éviter les doublons
+        Map<String, AnalysisBudgetLine> periodicLinesById = new HashMap<>();
+        for (int i = nMonths - 1; i >= 0; i--) {
+            YearMonth ym = currentYM.minusMonths(i);
+            List<AnalysisBudgetLine> monthLines = linesByMonth.getOrDefault(ym.toString(), Collections.emptyList());
+            for (AnalysisBudgetLine line : monthLines) {
+                if (line != null && line.isPeriodic() && !periodicLinesById.containsKey(line.id())) {
+                    periodicLinesById.put(line.id(), line);
+                }
+            }
+        }
+
+        if (periodicLinesById.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<PeriodicProvisionReportModel> result = new ArrayList<>();
+
+        for (AnalysisBudgetLine line : periodicLinesById.values()) {
+            BigDecimal monthlyRate = line.monthly() != null ? line.monthly() : BigDecimal.ZERO;
+            BigDecimal amountPerOccurrence = line.amountPerOccurrence();
+
+            List<MonthlyProvisionStatusModel> monthlyStatuses = new ArrayList<>();
+            BigDecimal cumulativeBalance = BigDecimal.ZERO;
+
+            for (int i = nMonths - 1; i >= 0; i--) {
+                YearMonth ym = currentYM.minusMonths(i);
+                String monthISO = ym.toString();
+                int monthNum = ym.getMonthValue();
+
+                boolean isDueMonth = line.isDueInMonth(monthNum);
+                boolean provisioned = provisionIndex.getOrDefault(monthISO + "|" + line.id(), false);
+
+                BigDecimal provisionAmount;
+                BigDecimal expenseAmount;
+
+                if (isDueMonth) {
+                    // Mois d'échéance : dépense attendue, pas de mise de côté
+                    provisionAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                    expenseAmount = amountPerOccurrence;
+                    cumulativeBalance = cumulativeBalance.subtract(amountPerOccurrence);
+                } else {
+                    // Hors échéance : on met de côté si coché
+                    provisionAmount = provisioned ? monthlyRate : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                    expenseAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                    cumulativeBalance = cumulativeBalance.add(provisionAmount);
+                }
+
+                monthlyStatuses.add(new MonthlyProvisionStatusModel(
+                        monthISO,
+                        isDueMonth,
+                        provisioned,
+                        provisionAmount.setScale(2, RoundingMode.HALF_UP),
+                        expenseAmount.setScale(2, RoundingMode.HALF_UP),
+                        cumulativeBalance.setScale(2, RoundingMode.HALF_UP)
+                ));
+            }
+
+            result.add(new PeriodicProvisionReportModel(
+                    line.id(),
+                    line.label(),
+                    monthlyRate.setScale(2, RoundingMode.HALF_UP),
+                    amountPerOccurrence,
+                    line.dueMonths(),
+                    monthlyStatuses,
+                    cumulativeBalance.setScale(2, RoundingMode.HALF_UP)
+            ));
+        }
+
+        return result;
     }
 
     /**

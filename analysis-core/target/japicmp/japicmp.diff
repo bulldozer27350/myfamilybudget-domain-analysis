@@ -1,0 +1,10 @@
+Comparing source compatibility of D:\Depots\MyFamilyBudgetApplication\back\analysis\analysis-core\target\analysis-core-0.0.2-SNAPSHOT.jar against 
+WARNING: You are using the option '--ignore-missing-classes', i.e. superclasses and interfaces that could not be found on the classpath are ignored. Hence changes caused by these superclasses and interfaces are not reflected in the output.
++++  NEW CLASS: PUBLIC(+) FINAL(+) com.moe.myfamilybudget.domain.analysis.core.DefaultAnalyseCalculationService  (not serializable)
+	+++  CLASS FILE FORMAT VERSION: 65.0 <- n.a.
+	+++  NEW INTERFACE: com.moe.myfamilybudget.domain.analysis.calculation.AnalyseCalculationService
+	+++  NEW SUPERCLASS: java.lang.Object
+	+++  NEW CONSTRUCTOR: PUBLIC(+) DefaultAnalyseCalculationService()
+	+++  NEW METHOD: PUBLIC(+) com.moe.myfamilybudget.domain.analysis.model.AnalyseResultModel computeAnalyse(com.moe.myfamilybudget.domain.analysis.calculation.AnalyseInput)
+
+Semantic versioning suggestion: 0.1.0

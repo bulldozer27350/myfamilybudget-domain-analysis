@@ -17,6 +17,7 @@ import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisCategory;
 import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisMatching;
 import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisPendingOperation;
 import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisPeriod;
+import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisProvision;
 import com.moe.myfamilybudget.domain.analysis.calculation.AnalysisTransaction;
 import com.moe.myfamilybudget.domain.analysis.calculation.BudgetLineKind;
 import com.moe.myfamilybudget.domain.analysis.calculation.MonthlyBudgetLines;
@@ -25,6 +26,8 @@ import com.moe.myfamilybudget.domain.analysis.model.AnalyseDriftRowModel;
 import com.moe.myfamilybudget.domain.analysis.model.AnalyseLandingRowModel;
 import com.moe.myfamilybudget.domain.analysis.model.AnalyseMonthlyCompareModel;
 import com.moe.myfamilybudget.domain.analysis.model.AnalyseCategorySummaryModel;
+import com.moe.myfamilybudget.domain.analysis.model.MonthlyProvisionStatusModel;
+import com.moe.myfamilybudget.domain.analysis.model.PeriodicProvisionReportModel;
 
 /**
  * RF-602 : tests de composant pour {@link DefaultAnalyseCalculationService}, construits uniquement avec
@@ -332,6 +335,135 @@ class DefaultAnalyseCalculationServiceComponentTest {
             // Depense : 130 > 100 => over
             assertThat(drift.status()).isEqualTo("over");
             assertThat(drift.months()).isEqualTo(3);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Periodic Provisions (PROV-07, PROV-08)
+    // -------------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("periodicProvisions")
+    class PeriodicProvisions {
+
+        // REF_DATE = 2026-08-15 (mois courant 2026-08), fenêtre 3 mois : 2026-06, 2026-07, 2026-08
+
+        private AnalysisBudgetLine quarterlyLine() {
+            // Echéances en mars (3), juin (6), septembre (9), décembre (12)
+            // monthly = 50 => amountPerOccurrence = 50 * 12 / 4 = 150
+            return new AnalysisBudgetLine("line1", "Assurance trimestrielle", "charge",
+                    bd("50.00"), List.of(3, 6, 9, 12));
+        }
+
+        private MonthlyBudgetLines mbl(String monthISO, AnalysisBudgetLine... lines) {
+            return new MonthlyBudgetLines(monthISO, List.of(lines));
+        }
+
+        @Test
+        @DisplayName("ligne trimestrielle : juin=échéance, juillet=hors échéance non provisionné, août=hors échéance provisionné")
+        void periodicLine_dueInJune_provisioned_inAugust() {
+            // Fenêtre 3 mois : 2026-06 (due), 2026-07 (hors, non prov), 2026-08 (hors, prov)
+            AnalysisProvision provAout = new AnalysisProvision("2026-08", "line1", true);
+
+            AnalyseInput input = new AnalyseInput(
+                    new AnalysisPeriod(REF_DATE, 3),
+                    Collections.emptyList(),
+                    Collections.emptyList(),
+                    Collections.emptyList(),
+                    Collections.emptyList(),
+                    List.of(mbl("2026-06", quarterlyLine()),
+                            mbl("2026-07", quarterlyLine()),
+                            mbl("2026-08", quarterlyLine())),
+                    Collections.emptyList(),
+                    List.of(provAout)
+            );
+
+            AnalyseResultModel result = service.computeAnalyse(input);
+
+            assertThat(result.periodicProvisions()).hasSize(1);
+            PeriodicProvisionReportModel report = result.periodicProvisions().get(0);
+            assertThat(report.lineId()).isEqualTo("line1");
+            assertThat(report.monthlyRate()).isEqualByComparingTo("50.00");
+            assertThat(report.amountPerOccurrence()).isEqualByComparingTo("150.00");
+            assertThat(report.dueMonths()).containsExactly(3, 6, 9, 12);
+
+            List<MonthlyProvisionStatusModel> statuses = report.monthlyStatuses();
+            assertThat(statuses).hasSize(3);
+
+            // 2026-06 : mois d'échéance => expense=150, provision=0, balance=-150
+            MonthlyProvisionStatusModel june = statuses.get(0);
+            assertThat(june.monthISO()).isEqualTo("2026-06");
+            assertThat(june.isDueMonth()).isTrue();
+            assertThat(june.expenseAmount()).isEqualByComparingTo("150.00");
+            assertThat(june.provisionAmount()).isEqualByComparingTo("0.00");
+            assertThat(june.cumulativeBalance()).isEqualByComparingTo("-150.00");
+
+            // 2026-07 : hors échéance, non provisionné => provision=0, balance=-150
+            MonthlyProvisionStatusModel july = statuses.get(1);
+            assertThat(july.monthISO()).isEqualTo("2026-07");
+            assertThat(july.isDueMonth()).isFalse();
+            assertThat(july.provisioned()).isFalse();
+            assertThat(july.provisionAmount()).isEqualByComparingTo("0.00");
+            assertThat(july.cumulativeBalance()).isEqualByComparingTo("-150.00");
+
+            // 2026-08 : hors échéance, provisionné => provision=50, balance=-100
+            MonthlyProvisionStatusModel aug = statuses.get(2);
+            assertThat(aug.monthISO()).isEqualTo("2026-08");
+            assertThat(aug.isDueMonth()).isFalse();
+            assertThat(aug.provisioned()).isTrue();
+            assertThat(aug.provisionAmount()).isEqualByComparingTo("50.00");
+            assertThat(aug.cumulativeBalance()).isEqualByComparingTo("-100.00");
+
+            // Solde final = -100
+            assertThat(report.currentBalance()).isEqualByComparingTo("-100.00");
+        }
+
+        @Test
+        @DisplayName("ligne non périodique (dueMonths vide) : absente des periodicProvisions")
+        void nonPeriodicLine_notIncludedInReport() {
+            AnalysisBudgetLine normalLine = new AnalysisBudgetLine("line2", "Loyer", "charge", bd("800.00"));
+
+            AnalyseInput input = new AnalyseInput(
+                    new AnalysisPeriod(REF_DATE, 3),
+                    Collections.emptyList(),
+                    Collections.emptyList(),
+                    Collections.emptyList(),
+                    Collections.emptyList(),
+                    List.of(mbl("2026-08", normalLine)),
+                    Collections.emptyList(),
+                    Collections.emptyList()
+            );
+
+            AnalyseResultModel result = service.computeAnalyse(input);
+            assertThat(result.periodicProvisions()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("aucune provision renseignée : tous les mois hors-échéance ont provisioned=false")
+        void noProvisionsRecorded_allOffDueMonthsNotProvisioned() {
+            // Fenêtre 2 mois : 2026-07 (hors), 2026-08 (hors) — pas d'échéance en juil/août
+            AnalyseInput input = new AnalyseInput(
+                    new AnalysisPeriod(REF_DATE, 2),
+                    Collections.emptyList(),
+                    Collections.emptyList(),
+                    Collections.emptyList(),
+                    Collections.emptyList(),
+                    List.of(mbl("2026-07", quarterlyLine()),
+                            mbl("2026-08", quarterlyLine())),
+                    Collections.emptyList(),
+                    Collections.emptyList()
+            );
+
+            AnalyseResultModel result = service.computeAnalyse(input);
+
+            assertThat(result.periodicProvisions()).hasSize(1);
+            PeriodicProvisionReportModel report = result.periodicProvisions().get(0);
+            assertThat(report.monthlyStatuses()).allSatisfy(s -> {
+                assertThat(s.isDueMonth()).isFalse();
+                assertThat(s.provisioned()).isFalse();
+                assertThat(s.provisionAmount()).isEqualByComparingTo("0.00");
+            });
+            assertThat(report.currentBalance()).isEqualByComparingTo("0.00");
         }
     }
 }

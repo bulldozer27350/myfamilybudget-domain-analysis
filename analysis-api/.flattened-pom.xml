@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.moe.myfamilybudget</groupId>
+    <artifactId>domain-analysis</artifactId>
+    <version>0.0.2-SNAPSHOT</version>
+  </parent>
+  <artifactId>analysis-api</artifactId>
+  <version>0.0.2-SNAPSHOT</version>
+  <name>analysis-api</name>
+  <description>API du silo Analyse MyFamilyBudget (contrats, modèles, interface de service ; sans Spring ni JPA)</description>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.github.siom79.japicmp</groupId>
+        <artifactId>japicmp-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>japicmp</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>cmp</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <oldVersion>
+            <dependency>
+              <groupId>com.moe.myfamilybudget</groupId>
+              <artifactId>analysis-api</artifactId>
+              <version>RELEASE</version>
+            </dependency>
+          </oldVersion>
+          <parameter>
+            <ignoreMissingOldVersion>true</ignoreMissingOldVersion>
+            <skipXmlReport>false</skipXmlReport>
+          </parameter>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
