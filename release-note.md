@@ -4,7 +4,7 @@ Toutes les versions publiées de ce dépôt respectent la spécification [SemVer
 
 ---
 
-## [0.0.2-SNAPSHOT] - En cours
+## [0.1.0] - 2026-12-07
 
 ### Type de release
 **Développement en cours** (feature PROV — charges périodiques et provisionnement)
